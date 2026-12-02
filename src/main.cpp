@@ -97,7 +97,7 @@ class $modify(BrainPlayLayer, PlayLayer) {
 
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto winSize = CCDirector::get()->getWinSize();
 
         auto hud = CCNode::create();
         hud->setPosition({12.0f, winSize.height - 90.0f});
@@ -168,13 +168,11 @@ class $modify(BrainPlayLayer, PlayLayer) {
                     ccColor4F c = {0.1f, 0.1f, 0.15f, 0.6f};
                     if (types[idx] == 2) c = {1.0f, 0.2f, 0.2f, 0.9f};
                     else if (types[idx] == 1) c = {0.2f, 0.8f, 1.0f, 0.8f};
-                    CCPoint v[4] = {{x0, y0}, {x0 + 5.0f, y0}, {x0 + 5.0f, y0 + 5.0f}, {x0, y0 + 5.0f}};
-                    m_fields->hudDraw->drawPolygon(v, 4, c, 0.0f, {0, 0, 0, 0});
+                    m_fields->hudDraw->drawRect({x0, y0}, {x0 + 5.0f, y0 + 5.0f}, c, 0.0f, {0, 0, 0, 0});
                 }
             }
-            CCPoint bar[4] = {{0.0f, -8.0f}, {95.0f, -8.0f}, {95.0f, -2.0f}, {0.0f, -2.0f}};
             ccColor4F bCol = jumping ? ccColor4F{0.2f, 1.0f, 0.3f, 1.0f} : ccColor4F{0.2f, 0.2f, 0.2f, 0.8f};
-            m_fields->hudDraw->drawPolygon(bar, 4, bCol, 0.0f, {0, 0, 0, 0});
+            m_fields->hudDraw->drawRect({0.0f, -8.0f}, {95.0f, -2.0f}, bCol, 0.0f, {0, 0, 0, 0});
         }
         if (m_fields->hudLabel) {
             auto txt = fmt::format("Spikes: {} | {}", g_brain.lastTotalSpikes, jumping ? "JUMP" : "IDLE");
