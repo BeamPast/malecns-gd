@@ -28,7 +28,7 @@ struct ConnectomeBrain {
     const float tauMem = 20.0f;
     const float dt = 1.0f;
 
-    bool loadFromBinary(const std::filesystem::path& path) {
+    bool loadFromBinary(const auto& path) {
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open()) return false;
 
