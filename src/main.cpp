@@ -1,9 +1,9 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <fstream>
 #include <vector>
 #include <cstdint>
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 
 using namespace geode::prelude;
@@ -29,14 +29,32 @@ struct ConnectomeBrain {
     const float dt = 1.0f;
 
     bool loadFromBinary(const auto& path) {
-        std::ifstream file(path, std::ios::binary);
-        if (!file.is_open()) return false;
+        auto res = geode::utils::file::readBinary(path);
+        if (!res) return false;
+
+        const auto& bytes = res.unwrap();
+        if (bytes.size() < 4 * sizeof(uint32_t)) return false;
+
+        size_t offset = 0;
+        auto readVal = [&](auto& dst) {
+            std::memcpy(&dst, bytes.data() + offset, sizeof(dst));
+            offset += sizeof(dst);
+        };
 
         uint32_t numInputs = 0, numMotors = 0;
-        file.read(reinterpret_cast<char*>(&numNeurons), sizeof(uint32_t));
-        file.read(reinterpret_cast<char*>(&numSynapses), sizeof(uint32_t));
-        file.read(reinterpret_cast<char*>(&numInputs), sizeof(uint32_t));
-        file.read(reinterpret_cast<char*>(&numMotors), sizeof(uint32_t));
+        readVal(numNeurons);
+        readVal(numSynapses);
+        readVal(numInputs);
+        readVal(numMotors);
+
+        size_t expectedSize = offset
+            + (numNeurons + 1) * sizeof(uint32_t)
+            + numSynapses * sizeof(uint32_t)
+            + numSynapses * sizeof(float)
+            + numInputs * sizeof(uint32_t)
+            + numMotors * sizeof(uint32_t);
+
+        if (bytes.size() < expectedSize) return false;
 
         rowPtr.resize(numNeurons + 1);
         colIdx.resize(numSynapses);
@@ -44,11 +62,17 @@ struct ConnectomeBrain {
         inputNeuronIds.resize(numInputs);
         motorNeuronIds.resize(numMotors);
 
-        file.read(reinterpret_cast<char*>(rowPtr.data()), rowPtr.size() * sizeof(uint32_t));
-        file.read(reinterpret_cast<char*>(colIdx.data()), colIdx.size() * sizeof(uint32_t));
-        file.read(reinterpret_cast<char*>(weights.data()), weights.size() * sizeof(float));
-        file.read(reinterpret_cast<char*>(inputNeuronIds.data()), numInputs * sizeof(uint32_t));
-        file.read(reinterpret_cast<char*>(motorNeuronIds.data()), numMotors * sizeof(uint32_t));
+        auto readVec = [&](auto& vec) {
+            size_t byteLen = vec.size() * sizeof(vec[0]);
+            std::memcpy(vec.data(), bytes.data() + offset, byteLen);
+            offset += byteLen;
+        };
+
+        readVec(rowPtr);
+        readVec(colIdx);
+        readVec(weights);
+        readVec(inputNeuronIds);
+        readVec(motorNeuronIds);
 
         resetState();
         loaded = true;
