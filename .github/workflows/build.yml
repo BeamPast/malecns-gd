@@ -9,7 +9,7 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         id: build
         with:
-          configure-args: -DCMAKE_CXX_FLAGS="/D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+          configure-args: -DCMAKE_CXX_FLAGS="-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
       - uses: actions/upload-artifact@v4
         with:
           name: MaleCNS-Brain
