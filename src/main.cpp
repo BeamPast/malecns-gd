@@ -22,6 +22,7 @@ struct ConnectomeBrain {
     std::vector<uint32_t> inputNeuronIds;
     std::vector<uint32_t> motorNeuronIds;
 
+    // Drosophila LIF membrane parameters (mV / ms)
     const float vRest = -52.0f;
     const float vThresh = -45.0f;
     const float vReset = -52.0f;
@@ -91,6 +92,7 @@ struct ConnectomeBrain {
         std::vector<uint8_t> nextSpikes(numNeurons, 0);
         const float decay = std::exp(-dt / tauMem);
 
+        // 1. Synaptic integration + membrane leak
         for (uint32_t i = 0; i < numNeurons; ++i) {
             float synCurrent = 0.0f;
             for (uint32_t idx = rowPtr[i]; idx < rowPtr[i + 1]; ++idx) {
@@ -101,14 +103,16 @@ struct ConnectomeBrain {
             nextV[i] = vRest + (vMem[i] - vRest) * decay + synCurrent;
         }
 
+        // 2. Inject optic lobe stimuli from nearby Geometry Dash obstacles
         size_t count = std::min(visualGrid.size(), inputNeuronIds.size());
         for (size_t i = 0; i < count; ++i) {
             uint32_t inId = inputNeuronIds[i];
-            if (inId < numNeurons) {
-                nextV[inId] += visualGrid[i] * 15.0f;
+            if (inId < numNeurons && visualGrid[i] > 0.0f) {
+                nextV[inId] += visualGrid[i] * 25.0f;
             }
         }
 
+        // 3. Threshold & spike generation
         for (uint32_t i = 0; i < numNeurons; ++i) {
             if (nextV[i] >= vThresh) {
                 nextSpikes[i] = 1;
@@ -119,6 +123,7 @@ struct ConnectomeBrain {
         vMem = std::move(nextV);
         spikes = std::move(nextSpikes);
 
+        // 4. Read out DNp01 Giant Fiber escape-jump motor neurons
         int motorSpikes = 0;
         for (uint32_t mId : motorNeuronIds) {
             if (mId < numNeurons && spikes[mId]) {
@@ -134,7 +139,7 @@ static ConnectomeBrain g_brain;
 $on_mod(Loaded) {
     auto resPath = Mod::get()->getResourcesDir() / "connectome.bin";
     if (g_brain.loadFromBinary(resPath)) {
-        log::info("Loaded MaleCNS connectome: {} neurons, {} synapses", g_brain.numNeurons, g_brain.numSynapses);
+        log::info("Loaded real MaleCNS connectome: {} neurons, {} synapses", g_brain.numNeurons, g_brain.numSynapses);
     } else {
         log::error("Failed to load connectome.bin from resources!");
     }
@@ -143,12 +148,14 @@ $on_mod(Loaded) {
 class $modify(BrainPlayLayer, PlayLayer) {
     struct Fields {
         bool isHoldingJump = false;
+        int jumpHoldFrames = 0;
     };
 
     void resetLevel() {
         PlayLayer::resetLevel();
         g_brain.resetState();
         m_fields->isHoldingJump = false;
+        m_fields->jumpHoldFrames = 0;
     }
 
     void update(float dt) {
@@ -156,6 +163,7 @@ class $modify(BrainPlayLayer, PlayLayer) {
 
         if (!g_brain.loaded || !m_player1 || m_player1->m_isDead || !m_objects) return;
 
+        // 16x10 visual lookahead grid (160 cells) ahead of the player
         constexpr int GRID_W = 16;
         constexpr int GRID_H = 10;
         constexpr float CELL_SIZE = 30.0f;
@@ -176,21 +184,30 @@ class $modify(BrainPlayLayer, PlayLayer) {
                 int gy = static_cast<int>(dy / CELL_SIZE);
                 int cellIdx = gy * GRID_W + gx;
 
+                // Weight closer hazards stronger to simulate visual looming
+                float proximity = 1.0f - (dx / (GRID_W * CELL_SIZE)) * 0.4f;
+
                 if (obj->m_objectType == GameObjectType::Hazard) {
-                    visualGrid[cellIdx] = 1.0f;
+                    visualGrid[cellIdx] = std::max(visualGrid[cellIdx], 1.0f * proximity);
                 } else {
-                    visualGrid[cellIdx] = std::max(visualGrid[cellIdx], 0.5f);
+                    visualGrid[cellIdx] = std::max(visualGrid[cellIdx], 0.4f * proximity);
                 }
             }
         }
 
+        // Step the MaleCNS connectome and trigger jump if either Giant Fiber neuron spikes
         int motorActivity = g_brain.step(visualGrid);
-        bool shouldJump = (motorActivity >= 2);
+        if (motorActivity >= 1) {
+            m_fields->jumpHoldFrames = 3;
+        }
 
-        if (shouldJump && !m_fields->isHoldingJump) {
-            this->handleButton(true, 1, true);
-            m_fields->isHoldingJump = true;
-        } else if (!shouldJump && m_fields->isHoldingJump) {
+        if (m_fields->jumpHoldFrames > 0) {
+            if (!m_fields->isHoldingJump) {
+                this->handleButton(true, 1, true);
+                m_fields->isHoldingJump = true;
+            }
+            m_fields->jumpHoldFrames--;
+        } else if (m_fields->isHoldingJump) {
             this->handleButton(false, 1, true);
             m_fields->isHoldingJump = false;
         }
