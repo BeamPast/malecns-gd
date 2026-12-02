@@ -1,4 +1,4 @@
-=#include <Geode/Geode.hpp>
+#include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <vector>
 #include <cstdint>
@@ -54,7 +54,7 @@ struct ConnectomeBrain {
         for (uint32_t i = 0; i < numNeurons; ++i) {
             float cur = 0.0f;
             for (uint32_t j = rowPtr[i]; j < rowPtr[i + 1]; ++j)
-                if (spikes[colIdx[j]]) cur += weights[j];
+                if (spikes[colIdx[j]]) cur += weights[idx];
             nV[i] = -52.0f + (vMem[i] + 52.0f) * decay + cur;
         }
 
@@ -134,10 +134,13 @@ class $modify(BrainPlayLayer, PlayLayer) {
                 m_fields->flash = -1.0f;
                 g_brain.gain = std::clamp(g_brain.gain + 1.5f, 15.0f, 45.0f);
             }
-            if (m_fields->jumpLbl) { m_fields->jumpLbl->setString("JUMP: CRASHED"); m_fields->jumpLbl->setColor({255, 80, 80}); }
+            if (m_fields->jumpLbl) m_fields->jumpLbl->setString("JUMP: CRASHED");
             if (m_fields->rewLbl) {
                 auto s = fmt::format("Score: {:.0f} (-100 PUNISH)", m_fields->score);
-                m_fields->rewLbl->setString(s.c_str()); m_fields->rewLbl->setColor({255, 80, 80});
+                m_fields->rewLbl->setString(s.c_str());
+            }
+            if (m_fields->draw) {
+                m_fields->draw->drawRect({0.0f, -16.0f}, {95.0f, -10.0f}, {1.0f, 0.15f, 0.15f, 1.0f}, 0.0f, {0, 0, 0, 0});
             }
             return;
         }
@@ -199,12 +202,10 @@ class $modify(BrainPlayLayer, PlayLayer) {
         if (m_fields->jumpLbl) {
             auto jt = fmt::format("JUMP: {} | Spikes: {}", jmp ? "YES!" : "NO", g_brain.lastSpikes);
             m_fields->jumpLbl->setString(jt.c_str());
-            m_fields->jumpLbl->setColor(jmp ? ccColor3B{80, 255, 110} : ccColor3B{220, 220, 220});
         }
         if (m_fields->rewLbl) {
             auto rt = fmt::format("Score: {:+.0f}{}", m_fields->score, m_fields->flash > 0.2f ? " (+25 REWARD)" : "");
             m_fields->rewLbl->setString(rt.c_str());
-            m_fields->rewLbl->setColor(m_fields->flash > 0.0f ? ccColor3B{100, 255, 130} : ccColor3B{130, 210, 255});
         }
     }
 };
