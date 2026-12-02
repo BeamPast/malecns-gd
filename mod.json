@@ -1,0 +1,17 @@
+{
+    "geode": "4.0.0",
+    "gd": {
+        "win": "2.2074",
+        "mac": "2.2074"
+    },
+    "id": "yourname.malecns-brain",
+    "name": "MaleCNS Fly Brain",
+    "version": "v1.0.0",
+    "developer": "YourName",
+    "description": "Runs a simulated Drosophila MaleCNS connectome natively in C++ to play Geometry Dash.",
+    "resources": {
+        "files": [
+            "resources/connectome.bin"
+        ]
+    }
+}
