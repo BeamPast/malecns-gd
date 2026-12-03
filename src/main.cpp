@@ -215,14 +215,6 @@ class $modify(BrainPlayLayer, PlayLayer) {
             }
         }
 
-
-               for (auto* o : m_activeObjects) {
-            scanObj(o);
-        }
-        if (seenCount == 0 && m_objects) {
-            for (auto* o : CCArrayExt<GameObject*>(m_objects)) scanObj(o);
-        }
-
         if (cleared && m_fields->flash <= 0.1f) { m_fields->score += 25.0f; m_fields->flash = 1.0f; }
         if (m_fields->flash > 0.0f) m_fields->flash = std::max(0.0f, m_fields->flash - dt * 2.0f);
         if (m_fields->flash < 0.0f) m_fields->flash = std::min(0.0f, m_fields->flash + dt * 2.0f);
