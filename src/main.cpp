@@ -211,8 +211,8 @@ class $modify(BrainPlayLayer, PlayLayer) {
             }
         };
 
-        if (m_activeObjects) {
-            for (auto* o : CCArrayExt<GameObject*>(m_activeObjects)) scanObj(o);
+               for (auto* o : m_activeObjects) {
+            scanObj(o);
         }
         if (seenCount == 0 && m_objects) {
             for (auto* o : CCArrayExt<GameObject*>(m_objects)) scanObj(o);
