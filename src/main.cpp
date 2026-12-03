@@ -95,18 +95,15 @@ class $modify(BrainPlayLayer, PlayLayer) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         auto win = CCDirector::get()->getWinSize();
 
-        // Top-right placement so it doesn't overlap top-left FPS/Attempt text
         auto hud = CCNode::create();
-        hud->setPosition({win.width - 135.0f, win.height - 135.0f});
+        hud->setPosition({15.0f, win.height - 135.0f});
         hud->setZOrder(9999);
         this->addChild(hud);
 
-        // Dark background box
         auto bg = CCLayerColor::create({10, 12, 20, 190}, 122.0f, 102.0f);
         bg->setPosition({-5.0f, -22.0f});
         hud->addChild(bg);
 
-        // Create 16x10 grid cells upfront so they are always visible
         m_fields->cells.resize(160, nullptr);
         for (int y = 0; y < 10; ++y) {
             for (int x = 0; x < 16; ++x) {
@@ -117,12 +114,10 @@ class $modify(BrainPlayLayer, PlayLayer) {
             }
         }
 
-        // Jump indicator bar
         m_fields->jumpBar = CCLayerColor::create({60, 65, 75, 230}, 111.0f, 5.0f);
         m_fields->jumpBar->setPosition({0.0f, -8.0f});
         hud->addChild(m_fields->jumpBar);
 
-        // Reward / Punishment bar
         m_fields->rewBar = CCLayerColor::create({50, 150, 255, 240}, 111.0f, 5.0f);
         m_fields->rewBar->setPosition({0.0f, -16.0f});
         hud->addChild(m_fields->rewBar);
@@ -184,16 +179,34 @@ class $modify(BrainPlayLayer, PlayLayer) {
         m_fields->lastX = p.x;
 
         bool cleared = false;
-        for (unsigned int i = 0; i < m_objects->count(); ++i) {
-            auto* o = static_cast<GameObject*>(m_objects->objectAtIndex(i));
+        int visibleHazards = 0;
+
+        for (auto* o : CCArrayExt<GameObject*>(m_objects)) {
             if (!o) continue;
-            float dx = o->getPosition().x - p.x, dy = o->getPosition().y - p.y + 150.0f;
-            if (o->m_objectType == GameObjectType::Hazard && dx < -15.0f && dx > -45.0f) cleared = true;
-            if (dx >= 0.0f && dx < 480.0f && dy >= 0.0f && dy < 300.0f) {
-                int idx = static_cast<int>(dy / 30.0f) * W + static_cast<int>(dx / 30.0f);
-                float prox = 1.0f - (dx / 480.0f) * 0.4f;
-                if (o->m_objectType == GameObjectType::Hazard) { grid[idx] = std::max(grid[idx], prox); types[idx] = 2; }
-                else { grid[idx] = std::max(grid[idx], 0.4f * prox); if (types[idx] != 2) types[idx] = 1; }
+            // Use getRealPosition() so unspawned/pooled objects report their true level coordinates
+            CCPoint oPos = o->getRealPosition();
+            if (oPos.x == 0.0f && oPos.y == 0.0f) oPos = o->getPosition();
+
+            float dx = oPos.x - p.x;
+            float dy = oPos.y - p.y + 150.0f;
+            bool isHaz = (o->m_objectType == GameObjectType::Hazard);
+
+            if (isHaz && dx < -15.0f && dx > -45.0f) cleared = true;
+
+            if (dx >= -15.0f && dx < 480.0f && dy >= 0.0f && dy < 300.0f) {
+                int gx = std::clamp(static_cast<int>((dx + 15.0f) / 30.0f), 0, W - 1);
+                int gy = std::clamp(static_cast<int>(dy / 30.0f), 0, H - 1);
+                int idx = gy * W + gx;
+                float prox = 1.0f - std::clamp(dx / 480.0f, 0.0f, 1.0f) * 0.4f;
+
+                if (isHaz) {
+                    grid[idx] = std::max(grid[idx], prox);
+                    types[idx] = 2;
+                    visibleHazards++;
+                } else if (o->m_objectType == GameObjectType::Solid || o->m_objectType == GameObjectType::Slope) {
+                    grid[idx] = std::max(grid[idx], 0.4f * prox);
+                    if (types[idx] != 2) types[idx] = 1;
+                }
             }
         }
 
@@ -210,7 +223,6 @@ class $modify(BrainPlayLayer, PlayLayer) {
             this->handleButton(false, 1, true); m_fields->holding = false;
         }
 
-        // Update 16x10 CCLayerColor cells
         if (m_fields->cells.size() == 160) {
             for (int i = 0; i < 160; ++i) {
                 if (!m_fields->cells[i]) continue;
@@ -230,7 +242,7 @@ class $modify(BrainPlayLayer, PlayLayer) {
         }
 
         if (m_fields->jumpLbl) {
-            auto jt = fmt::format("JUMP: {} | Spk: {}", jmp ? "YES!" : "NO", g_brain.lastSpikes);
+            auto jt = fmt::format("JUMP: {} | Hz:{}", jmp ? "YES!" : "NO", visibleHazards);
             m_fields->jumpLbl->setString(jt.c_str());
         }
         if (m_fields->rewLbl) {
