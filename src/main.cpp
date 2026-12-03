@@ -54,7 +54,7 @@ struct ConnectomeBrain {
         for (uint32_t i = 0; i < numNeurons; ++i) {
             float cur = 0.0f;
             for (uint32_t j = rowPtr[i]; j < rowPtr[i + 1]; ++j)
-                if (spikes[colIdx[j]]) cur += weights[idx];
+                if (spikes[colIdx[j]]) cur += weights[j];
             nV[i] = -52.0f + (vMem[i] + 52.0f) * decay + cur;
         }
 
