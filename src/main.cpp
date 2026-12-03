@@ -178,38 +178,43 @@ class $modify(BrainPlayLayer, PlayLayer) {
         m_fields->score += std::max(0.0f, p.x - m_fields->lastX) * 0.05f;
         m_fields->lastX = p.x;
 
-        bool cleared = false;
+               bool cleared = false;
         int seenCount = 0;
 
-        auto scanObj = [&](GameObject* o) {
-            if (!o || o->m_isDecoration) return;
-            CCPoint oPos = o->getPosition();
-            if (oPos.x == 0.0f && oPos.y == 0.0f) oPos = o->getRealPosition();
+        if (m_objects) {
+            for (auto* o : CCArrayExt<GameObject*>(m_objects)) {
+                if (!o || o->m_isDecoration) continue;
+                CCPoint oPos = o->getPosition();
+                if (oPos.x == 0.0f && oPos.y == 0.0f) oPos = o->getRealPosition();
 
-            float dx = oPos.x - p.x;
-            float dy = oPos.y - p.y + 150.0f;
-            auto t = o->getType();
-            bool isHaz = (t == GameObjectType::Hazard || o->m_objectType == GameObjectType::Hazard);
+                float dx = oPos.x - p.x;
+                if (dx < -45.0f || dx >= 480.0f) continue;
 
-            if (isHaz && dx < -15.0f && dx > -45.0f) cleared = true;
+                float dy = oPos.y - p.y + 150.0f;
+                auto t = o->getType();
+                bool isHaz = (t == GameObjectType::Hazard || o->m_objectType == GameObjectType::Hazard);
 
-            if (dx >= -15.0f && dx < 480.0f && dy >= 0.0f && dy < 300.0f) {
-                int gx = std::clamp(static_cast<int>((dx + 15.0f) / 30.0f), 0, W - 1);
-                int gy = std::clamp(static_cast<int>(dy / 30.0f), 0, H - 1);
-                int idx = gy * W + gx;
-                float prox = 1.0f - std::clamp(dx / 480.0f, 0.0f, 1.0f) * 0.4f;
+                if (isHaz && dx < -15.0f) cleared = true;
 
-                if (isHaz) {
-                    grid[idx] = std::max(grid[idx], prox);
-                    types[idx] = 2;
-                    seenCount++;
-                } else {
-                    grid[idx] = std::max(grid[idx], 0.4f * prox);
-                    if (types[idx] != 2) types[idx] = 1;
-                    seenCount++;
+                if (dx >= -15.0f && dy >= 0.0f && dy < 300.0f) {
+                    int gx = std::clamp(static_cast<int>((dx + 15.0f) / 30.0f), 0, W - 1);
+                    int gy = std::clamp(static_cast<int>(dy / 30.0f), 0, H - 1);
+                    int idx = gy * W + gx;
+                    float prox = 1.0f - std::clamp(dx / 480.0f, 0.0f, 1.0f) * 0.4f;
+
+                    if (isHaz) {
+                        grid[idx] = std::max(grid[idx], prox);
+                        types[idx] = 2;
+                        seenCount++;
+                    } else {
+                        grid[idx] = std::max(grid[idx], 0.4f * prox);
+                        if (types[idx] != 2) types[idx] = 1;
+                        seenCount++;
+                    }
                 }
             }
-        };
+        }
+
 
                for (auto* o : m_activeObjects) {
             scanObj(o);
