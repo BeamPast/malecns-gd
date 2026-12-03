@@ -147,7 +147,7 @@ class $modify(BrainPlayLayer, PlayLayer) {
 
     void update(float dt) {
         PlayLayer::update(dt);
-        if (!m_player1 || !m_objects) return;
+        if (!m_player1) return;
 
         if (!g_brain.loaded) {
             if (m_fields->jumpLbl) m_fields->jumpLbl->setString("ERR: No connectome.bin");
@@ -179,17 +179,17 @@ class $modify(BrainPlayLayer, PlayLayer) {
         m_fields->lastX = p.x;
 
         bool cleared = false;
-        int visibleHazards = 0;
+        int seenCount = 0;
 
-        for (auto* o : CCArrayExt<GameObject*>(m_objects)) {
-            if (!o) continue;
-            // Use getRealPosition() so unspawned/pooled objects report their true level coordinates
-            CCPoint oPos = o->getRealPosition();
-            if (oPos.x == 0.0f && oPos.y == 0.0f) oPos = o->getPosition();
+        auto scanObj = [&](GameObject* o) {
+            if (!o || o->m_isDecoration) return;
+            CCPoint oPos = o->getPosition();
+            if (oPos.x == 0.0f && oPos.y == 0.0f) oPos = o->getRealPosition();
 
             float dx = oPos.x - p.x;
             float dy = oPos.y - p.y + 150.0f;
-            bool isHaz = (o->m_objectType == GameObjectType::Hazard);
+            auto t = o->getType();
+            bool isHaz = (t == GameObjectType::Hazard || o->m_objectType == GameObjectType::Hazard);
 
             if (isHaz && dx < -15.0f && dx > -45.0f) cleared = true;
 
@@ -202,12 +202,20 @@ class $modify(BrainPlayLayer, PlayLayer) {
                 if (isHaz) {
                     grid[idx] = std::max(grid[idx], prox);
                     types[idx] = 2;
-                    visibleHazards++;
-                } else if (o->m_objectType == GameObjectType::Solid || o->m_objectType == GameObjectType::Slope) {
+                    seenCount++;
+                } else {
                     grid[idx] = std::max(grid[idx], 0.4f * prox);
                     if (types[idx] != 2) types[idx] = 1;
+                    seenCount++;
                 }
             }
+        };
+
+        if (m_activeObjects) {
+            for (auto* o : CCArrayExt<GameObject*>(m_activeObjects)) scanObj(o);
+        }
+        if (seenCount == 0 && m_objects) {
+            for (auto* o : CCArrayExt<GameObject*>(m_objects)) scanObj(o);
         }
 
         if (cleared && m_fields->flash <= 0.1f) { m_fields->score += 25.0f; m_fields->flash = 1.0f; }
@@ -242,7 +250,7 @@ class $modify(BrainPlayLayer, PlayLayer) {
         }
 
         if (m_fields->jumpLbl) {
-            auto jt = fmt::format("JUMP: {} | Hz:{}", jmp ? "YES!" : "NO", visibleHazards);
+            auto jt = fmt::format("JUMP:{} | Obj:{} | Spk:{}", jmp ? "YES" : "NO", seenCount, g_brain.lastSpikes);
             m_fields->jumpLbl->setString(jt.c_str());
         }
         if (m_fields->rewLbl) {
