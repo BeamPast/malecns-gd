@@ -145,8 +145,8 @@ class $modify(BrainPlayLayer, PlayLayer) {
         m_fields->lastX = m_player1 ? m_player1->getPosition().x : 0.0f;
     }
 
-    void update(float dt) {
-        PlayLayer::update(dt);
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
         if (!m_player1) return;
 
         if (!g_brain.loaded) {
