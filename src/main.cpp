@@ -76,13 +76,7 @@ struct ConnectomeBrain {
 static ConnectomeBrain g_brain;
 
 $on_mod(Loaded) {
-    bool ok = g_brain.load(Mod::get()->getResourcesDir() / "connectome.bin");
-    log::info("MaleCNS connectome loaded: {} ({} neurons)", ok, g_brain.numNeurons);
-}
-
-static void drawBox(CCDrawNode* draw, float x0, float y0, float x1, float y1, ccColor4F fill) {
-    CCPoint pts[4] = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
-    draw->drawPolygon(pts, 4, fill, 0.5f, fill);
+    g_brain.load(Mod::get()->getResourcesDir() / "connectome.bin");
 }
 
 class $modify(BrainPlayLayer, PlayLayer) {
@@ -90,7 +84,9 @@ class $modify(BrainPlayLayer, PlayLayer) {
         bool holding = false, wasDead = false;
         int holdFrames = 0;
         float score = 0.0f, flash = 0.0f, lastX = 0.0f;
-        CCDrawNode* draw = nullptr;
+        std::vector<CCLayerColor*> cells;
+        CCLayerColor* jumpBar = nullptr;
+        CCLayerColor* rewBar = nullptr;
         CCLabelBMFont* jumpLbl = nullptr;
         CCLabelBMFont* rewLbl = nullptr;
     };
@@ -99,25 +95,50 @@ class $modify(BrainPlayLayer, PlayLayer) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         auto win = CCDirector::get()->getWinSize();
 
+        // Top-right placement so it doesn't overlap top-left FPS/Attempt text
         auto hud = CCNode::create();
-        hud->setPosition({15.0f, win.height - 115.0f});
+        hud->setPosition({win.width - 135.0f, win.height - 135.0f});
         hud->setZOrder(9999);
         this->addChild(hud);
 
-        m_fields->draw = CCDrawNode::create();
-        hud->addChild(m_fields->draw);
+        // Dark background box
+        auto bg = CCLayerColor::create({10, 12, 20, 190}, 122.0f, 102.0f);
+        bg->setPosition({-5.0f, -22.0f});
+        hud->addChild(bg);
+
+        // Create 16x10 grid cells upfront so they are always visible
+        m_fields->cells.resize(160, nullptr);
+        for (int y = 0; y < 10; ++y) {
+            for (int x = 0; x < 16; ++x) {
+                auto cell = CCLayerColor::create({35, 42, 58, 210}, 6.0f, 5.5f);
+                cell->setPosition({x * 7.0f, y * 6.5f});
+                hud->addChild(cell);
+                m_fields->cells[y * 16 + x] = cell;
+            }
+        }
+
+        // Jump indicator bar
+        m_fields->jumpBar = CCLayerColor::create({60, 65, 75, 230}, 111.0f, 5.0f);
+        m_fields->jumpBar->setPosition({0.0f, -8.0f});
+        hud->addChild(m_fields->jumpBar);
+
+        // Reward / Punishment bar
+        m_fields->rewBar = CCLayerColor::create({50, 150, 255, 240}, 111.0f, 5.0f);
+        m_fields->rewBar->setPosition({0.0f, -16.0f});
+        hud->addChild(m_fields->rewBar);
 
         m_fields->jumpLbl = CCLabelBMFont::create("JUMP: NO", "chatFont.fnt");
         m_fields->jumpLbl->setAnchorPoint({0.0f, 0.0f});
-        m_fields->jumpLbl->setPosition({0.0f, 82.0f});
-        m_fields->jumpLbl->setScale(0.55f);
+        m_fields->jumpLbl->setPosition({0.0f, 80.0f});
+        m_fields->jumpLbl->setScale(0.45f);
         hud->addChild(m_fields->jumpLbl);
 
         m_fields->rewLbl = CCLabelBMFont::create("Score: 0", "chatFont.fnt");
         m_fields->rewLbl->setAnchorPoint({0.0f, 0.0f});
-        m_fields->rewLbl->setPosition({0.0f, 68.0f});
-        m_fields->rewLbl->setScale(0.50f);
+        m_fields->rewLbl->setPosition({0.0f, 67.0f});
+        m_fields->rewLbl->setScale(0.45f);
         hud->addChild(m_fields->rewLbl);
+
         return true;
     }
 
@@ -134,7 +155,7 @@ class $modify(BrainPlayLayer, PlayLayer) {
         if (!m_player1 || !m_objects) return;
 
         if (!g_brain.loaded) {
-            if (m_fields->jumpLbl) m_fields->jumpLbl->setString("ERROR: connectome.bin missing!");
+            if (m_fields->jumpLbl) m_fields->jumpLbl->setString("ERR: No connectome.bin");
             return;
         }
 
@@ -147,12 +168,10 @@ class $modify(BrainPlayLayer, PlayLayer) {
             }
             if (m_fields->jumpLbl) m_fields->jumpLbl->setString("JUMP: CRASHED");
             if (m_fields->rewLbl) {
-                auto s = fmt::format("Score: {:.0f} (-100 PUNISH)", m_fields->score);
+                auto s = fmt::format("Score: {:.0f} (-100)", m_fields->score);
                 m_fields->rewLbl->setString(s.c_str());
             }
-            if (m_fields->draw) {
-                drawBox(m_fields->draw, 0.0f, -18.0f, 110.0f, -11.0f, {1.0f, 0.15f, 0.15f, 1.0f});
-            }
+            if (m_fields->rewBar) m_fields->rewBar->setColor({255, 45, 45});
             return;
         }
 
@@ -191,33 +210,31 @@ class $modify(BrainPlayLayer, PlayLayer) {
             this->handleButton(false, 1, true); m_fields->holding = false;
         }
 
-        if (m_fields->draw) {
-            m_fields->draw->clear();
-            drawBox(m_fields->draw, -4.0f, -22.0f, 116.0f, 68.0f, {0.05f, 0.06f, 0.1f, 0.75f});
-
-            for (int y = 0; y < H; ++y) {
-                for (int x = 0; x < W; ++x) {
-                    int idx = y * W + x;
-                    ccColor4F c = {0.18f, 0.2f, 0.26f, 0.8f};
-                    if (types[idx] == 2) c = {1.0f, 0.2f, 0.2f, 1.0f};
-                    else if (types[idx] == 1) c = {0.2f, 0.85f, 1.0f, 0.9f};
-                    drawBox(m_fields->draw, x * 7.0f, y * 6.5f, x * 7.0f + 5.5f, y * 6.5f + 5.0f, c);
-                }
+        // Update 16x10 CCLayerColor cells
+        if (m_fields->cells.size() == 160) {
+            for (int i = 0; i < 160; ++i) {
+                if (!m_fields->cells[i]) continue;
+                if (types[i] == 2) m_fields->cells[i]->setColor({255, 50, 55});
+                else if (types[i] == 1) m_fields->cells[i]->setColor({50, 215, 255});
+                else m_fields->cells[i]->setColor({35, 42, 58});
             }
-            ccColor4F jc = jmp ? ccColor4F{0.2f, 1.0f, 0.3f, 1.0f} : ccColor4F{0.25f, 0.25f, 0.3f, 0.9f};
-            drawBox(m_fields->draw, 0.0f, -9.0f, 110.0f, -3.0f, jc);
+        }
 
-            ccColor4F rc = m_fields->flash > 0.0f ? ccColor4F{0.2f, 1.0f, 0.4f, 1.0f} : ccColor4F{0.2f, 0.6f, 1.0f, 0.95f};
-            float w = std::clamp(m_fields->score / 200.0f, 0.08f, 1.0f) * 110.0f;
-            drawBox(m_fields->draw, 0.0f, -18.0f, w, -11.0f, rc);
+        if (m_fields->jumpBar) {
+            m_fields->jumpBar->setColor(jmp ? ccColor3B{50, 255, 90} : ccColor3B{60, 65, 75});
+        }
+        if (m_fields->rewBar) {
+            m_fields->rewBar->setColor(m_fields->flash > 0.0f ? ccColor3B{50, 255, 110} : ccColor3B{50, 150, 255});
+            float scaleX = std::clamp(m_fields->score / 200.0f, 0.08f, 1.0f);
+            m_fields->rewBar->setScaleX(scaleX);
         }
 
         if (m_fields->jumpLbl) {
-            auto jt = fmt::format("JUMP: {} | Spikes: {}", jmp ? "YES!" : "NO", g_brain.lastSpikes);
+            auto jt = fmt::format("JUMP: {} | Spk: {}", jmp ? "YES!" : "NO", g_brain.lastSpikes);
             m_fields->jumpLbl->setString(jt.c_str());
         }
         if (m_fields->rewLbl) {
-            auto rt = fmt::format("Score: {:+.0f}{}", m_fields->score, m_fields->flash > 0.2f ? " (+25 REWARD)" : "");
+            auto rt = fmt::format("Score: {:+.0f}{}", m_fields->score, m_fields->flash > 0.2f ? " (+25)" : "");
             m_fields->rewLbl->setString(rt.c_str());
         }
     }
